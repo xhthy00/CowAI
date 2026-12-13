@@ -98,7 +98,7 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:CSC_LINK)) {
             Remove-Item Env:CSC_LINK, Env:CSC_KEY_PASSWORD -ErrorAction SilentlyContinue
           }
-          npm run dist:win
+          npm run dist:win -- --publish never
         env:
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
