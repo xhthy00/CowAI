@@ -13,6 +13,7 @@ import {
   type CoworkBrowserAnnotationMessageBatch,
   normalizeBrowserAnnotationBatches,
 } from '@shared/cowork/browserAnnotations';
+import { HIDE_ENTERPRISE_LOGIN } from '@shared/featureFlags';
 import { ProviderName } from '@shared/providers';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -893,7 +894,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
   );
 
   const resolveSubmitModelAccessPrompt = useCallback((): ModelAccessPromptKind | null => {
-    if (!isLoggedIn && !hasAccessibleUserModel) {
+    if (!HIDE_ENTERPRISE_LOGIN && !isLoggedIn && !hasAccessibleUserModel) {
       return ModelAccessPromptKind.Login;
     }
     const currentModel = effectiveSelectedModel
@@ -1157,7 +1158,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
 
   useVoiceInputShortcut({
     textareaRef,
-    disabled,
+    disabled: disabled || (HIDE_ENTERPRISE_LOGIN && !isLoggedIn),
     isRecording: isVoiceRecording,
     isRecognizing: isVoiceRecognizing,
     onToggle: handleVoiceInputClick,
@@ -1929,7 +1930,11 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
       : CoworkCollaborationMode.Default;
 
     const accessPrompt = resolveSubmitModelAccessPrompt();
-    if (!effectiveModelIsAvailable && accessPrompt !== ModelAccessPromptKind.Login) {
+    const needsAccount = accessPrompt === ModelAccessPromptKind.Login || accessPrompt === ModelAccessPromptKind.Subscribe;
+    const needsModelSetup = HIDE_ENTERPRISE_LOGIN
+      ? !effectiveModelIsAvailable || needsAccount
+      : !effectiveModelIsAvailable && accessPrompt !== ModelAccessPromptKind.Login;
+    if (needsModelSetup) {
       const message = `blocked submit because selected model is unavailable; refreshPending=${modelSelectionRefreshPending}; model=${effectiveSelectedModel?.id ?? 'none'}; provider=${effectiveSelectedModel?.providerKey ?? 'none'}`;
       console.debug(`[CoworkPromptInput] ${message}`);
       try {
@@ -2888,7 +2893,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     }));
   }, [attachments, dispatch, draftKey, reportPromptControl]);
 
-  const showNewUserWelcomeLockOverlay = showNewUserWelcomeLoginOverlay && !isLoggedIn;
+  const showNewUserWelcomeLockOverlay = !HIDE_ENTERPRISE_LOGIN && showNewUserWelcomeLoginOverlay && !isLoggedIn;
   const canAcceptFileDrop = !disabled
     && !voiceInputLocksEditing
     && !remoteManaged
@@ -3165,7 +3170,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
         compact={useHomeContextLayout}
         iconOnly={narrow}
         anchorAccessPrompt={narrow}
-        onLoginRequired={narrow ? () => setShowChatLoginExperiencePrompt(true) : undefined}
+        onLoginRequired={!HIDE_ENTERPRISE_LOGIN && narrow ? () => setShowChatLoginExperiencePrompt(true) : undefined}
         dropdownDirection="up"
         alignDropdownToTriggerEnd={useHomeContextLayout || showReadOnlyContext}
         portal={showReadOnlyContext}
@@ -3307,11 +3312,11 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
             <span className="min-w-0 flex-1 truncate">{i18nService.t('useSkill')}</span>
             <ChevronRightIcon className="h-4 w-4 shrink-0 text-secondary" />
           </button>
-          <MediaModelPicker
+          {!HIDE_ENTERPRISE_LOGIN && <MediaModelPicker
             draftKey={draftKey}
             disabled={disabled || voiceInputLocksEditing}
             menuItem={{ open: foldedTool === PromptFoldedTool.Media, side: submenuSide, onOpenChange: handleMediaMenuItemChange }}
-          />
+          />}
           {!sessionId && dshAgentPresetSettings.enabled && (
             <DshAgentPresetMenuItem
               value={dshAgentPreset}
@@ -3388,7 +3393,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     </div>
   ) : null;
 
-  const renderVoiceInputButton = (buttonClassName: string, iconClassName: string) => (
+  const renderVoiceInputButton = (buttonClassName: string, iconClassName: string) => HIDE_ENTERPRISE_LOGIN && !isLoggedIn ? null : (
     <VoiceInputButton
       buttonClassName={buttonClassName}
       iconClassName={iconClassName}
@@ -4044,7 +4049,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
     .replace('{limit}', voiceQuotaLimitText)
     .replace('{subscriptionLimit}', voiceSubscribedQuotaLimitText);
   const handleVoiceQuotaPrimary = async () => {
-    if (isAsrSubscribed) {
+    if (HIDE_ENTERPRISE_LOGIN || isAsrSubscribed) {
       setShowVoiceQuotaPrompt(false);
       return;
     }
@@ -4478,7 +4483,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
                 {i18nService.t('voiceInputQuotaExhaustedTitle')}
               </div>
               <div className="mt-1.5 text-sm leading-5 text-secondary">
-                {voiceQuotaDescription}
+                {HIDE_ENTERPRISE_LOGIN ? i18nService.t('accountFeatureUnavailable') : voiceQuotaDescription}
               </div>
             </div>
             <button
@@ -4495,7 +4500,7 @@ const CoworkPromptInput = React.forwardRef<CoworkPromptInputRef, CoworkPromptInp
             onClick={() => { void handleVoiceQuotaPrimary(); }}
             className="mt-5 w-full rounded-lg bg-action px-3 py-2.5 text-sm font-medium text-action-foreground transition-colors hover:bg-action-hover"
           >
-            {i18nService.t(isAsrSubscribed ? 'voiceInputQuotaAcknowledge' : 'voiceInputUpgradeSubscription')}
+            {i18nService.t(HIDE_ENTERPRISE_LOGIN || isAsrSubscribed ? 'voiceInputQuotaAcknowledge' : 'voiceInputUpgradeSubscription')}
           </button>
         </Modal>
       )}

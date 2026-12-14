@@ -1,4 +1,5 @@
 import { AuthSessionChangeReason, AuthSessionStatus, AuthSubscriptionStatus } from '@shared/auth/constants';
+import { HIDE_ENTERPRISE_LOGIN } from '@shared/featureFlags';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { setEnterpriseAccountContext } from '../features/enterpriseAccount/enterpriseAccountSlice';
@@ -163,12 +164,17 @@ describe('account recovery after offline startup', () => {
     expect(f.getQuota).toHaveBeenCalledOnce();
   });
 
-  test('signed-out recovery only loads the public model catalog', async () => {
+  test('signed-out recovery respects the login visibility flag', async () => {
     const f = setup();
     await authService.recoverAccount();
     expect(f.getUser).not.toHaveBeenCalled();
-    expect(f.getPricingCatalog).toHaveBeenCalledOnce();
     expect(store.getState().auth.isLoggedIn).toBe(false);
+    if (HIDE_ENTERPRISE_LOGIN) {
+      expect(f.getPricingCatalog).not.toHaveBeenCalled();
+      expect(store.getState().model.availableModels.some(entry => entry.isServerModel)).toBe(false);
+      return;
+    }
+    expect(f.getPricingCatalog).toHaveBeenCalledOnce();
     expect(store.getState().model.availableModels).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: model.modelId, accessible: false }),
     ]));

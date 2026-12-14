@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../../../shared/featureFlags';
+import { ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC, HIDE_ENTERPRISE_LOGIN } from '../../../shared/featureFlags';
 import {
   filterVisibleSettingsTabs,
   normalizeSettingsTab,
@@ -32,7 +32,7 @@ describe('settings tab normalization', () => {
       SettingsTabId.Plugins,
       SettingsTabId.DataPrivacy,
       SettingsTabId.Experimental,
-      SettingsTabId.Help,
+      ...(HIDE_ENTERPRISE_LOGIN ? [] : [SettingsTabId.Help]),
       SettingsTabId.About,
     ];
     for (const tab of activeTabs) {
@@ -44,6 +44,7 @@ describe('settings tab normalization', () => {
     expect(normalizeSettingsTab(SettingsTabId.RemoteDevices)).toBe(
       ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC ? SettingsTabId.RemoteDevices : SettingsTabId.General,
     );
+    expect(normalizeSettingsTab(SettingsTabId.Help)).toBe(HIDE_ENTERPRISE_LOGIN ? SettingsTabId.General : SettingsTabId.Help);
     expect(normalizeSettingsTab(undefined)).toBe(SettingsTabId.General);
     expect(normalizeSettingsTab(SettingsTabId.CoworkAgentEngine)).toBe(SettingsTabId.General);
     expect(normalizeSettingsTab(SettingsTabId.CoworkDreaming)).toBe(SettingsTabId.General);
@@ -78,7 +79,7 @@ describe('settings sidebar tab order', () => {
       SettingsTabId.Plugins,
       SettingsTabId.Experimental,
       SettingsTabId.Shortcuts,
-      SettingsTabId.Help,
+      ...(HIDE_ENTERPRISE_LOGIN ? [] : [SettingsTabId.Help]),
       SettingsTabId.About,
     ]);
   });

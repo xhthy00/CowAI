@@ -1,8 +1,9 @@
 import { AgentId } from '@shared/agent/constants';
 import type { AgentModelSelection } from '@shared/agent/modelSelection';
 import { parseModelPresetModelId } from '@shared/modelPresets/constants';
+import { ProviderName } from '@shared/providers/constants';
 import { supportsLobsterAIRequestOptionsV1 } from '@shared/providers/lobsterAIRequestOptions';
-import { getModelThinkingLevels, type ModelThinkingLevel } from '@shared/providers/modelThinking';
+import { getModelThinkingLevels, ModelThinkingLevel } from '@shared/providers/modelThinking';
 
 import type { RootState } from '../store';
 import { isSameModelIdentity, type Model, selectAgentSelectedModel, ServerModelLoadStatus } from '../store/slices/modelSlice';
@@ -15,10 +16,24 @@ import {
   toOpenClawModelRef,
 } from '../utils/openclawModelRef';
 
+export function isLocalThinkingModel(model: Pick<Model, 'providerKey' | 'presetId' | 'isServerModel' | 'accessible'>): boolean {
+  return !!model.providerKey && model.providerKey !== ProviderName.LobsteraiServer
+    && !model.presetId && !model.isServerModel && model.accessible !== false;
+}
+
+export function localThinkingLevels(model: Pick<Model, 'thinkingConfig' | 'supportsThinking'>): ModelThinkingLevel[] {
+  if (model.thinkingConfig) return getModelThinkingLevels(model.thinkingConfig);
+  return model.supportsThinking ? [ModelThinkingLevel.Low, ModelThinkingLevel.Medium, ModelThinkingLevel.High] : [];
+}
+
 export function resolveModelThinkingLevel(
-  model: Pick<Model, 'presetId' | 'requestCapabilities' | 'thinkingConfig'> | null | undefined,
+  model: Pick<Model, 'presetId' | 'requestCapabilities' | 'thinkingConfig' | 'isServerModel' | 'supportsThinking' | 'providerKey' | 'accessible'> | null | undefined,
   persistedLevel: ModelThinkingLevel | '' | null | undefined,
 ): ModelThinkingLevel | undefined {
+  if (model && isLocalThinkingModel(model)) {
+    return persistedLevel && localThinkingLevels(model).includes(persistedLevel)
+      ? persistedLevel : model.thinkingConfig?.defaultLevel;
+  }
   const config = model?.thinkingConfig;
   if (model?.presetId || !config || !supportsLobsterAIRequestOptionsV1(model.requestCapabilities)) return undefined;
   if (persistedLevel && getModelThinkingLevels(config).includes(persistedLevel)) {

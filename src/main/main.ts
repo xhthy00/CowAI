@@ -180,7 +180,7 @@ import {
   EnterpriseQuotaMessageMetadataKey,
 } from '../shared/enterpriseAccount/constants';
 import { resolveEnterpriseQuotaError } from '../shared/enterpriseAccount/quotaError';
-import { ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../shared/featureFlags';
+import { ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC, HIDE_ENTERPRISE_LOGIN } from '../shared/featureFlags';
 import {
   HtmlShareAccessMode,
   type HtmlShareAccessMode as HtmlShareAccessModeValue,
@@ -2420,7 +2420,7 @@ let authGateLifecycle: AuthGateLifecycleCoordinator | null = null;
 
 const getAuthAccessState = (): AuthAccessState => {
   if (!store) {
-    const loginRequired = resolvedAuthAccessPolicy === AuthAccessPolicy.LoginRequired;
+    const loginRequired = !HIDE_ENTERPRISE_LOGIN && resolvedAuthAccessPolicy === AuthAccessPolicy.LoginRequired;
     return {
       policy: resolvedAuthAccessPolicy,
       loginRequired,
@@ -2428,10 +2428,9 @@ const getAuthAccessState = (): AuthAccessState => {
       reason: loginRequired ? AuthGateReason.FirstRun : null,
     };
   }
-  const enterpriseConfig = store.get<{ ui?: Record<string, string> }>('enterprise_config');
   return evaluateAuthAccessState({
     policy: resolvedAuthAccessPolicy,
-    enterpriseLoginHidden: enterpriseConfig?.ui?.login === 'hide',
+    enterpriseLoginHidden: HIDE_ENTERPRISE_LOGIN,
     hasCredentials: Boolean(store.get('auth_tokens')),
     lastSessionChangeReason: lastAuthGateSessionChangeReason,
     privacyAgreed: store.get<boolean>('privacy_agreed') === true,

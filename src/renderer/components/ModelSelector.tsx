@@ -1,6 +1,7 @@
 import {
   CheckIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
   ChevronRightIcon,
   ClockIcon,
   GiftIcon,
@@ -8,6 +9,7 @@ import {
   PuzzlePieceIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
+import { HIDE_ENTERPRISE_LOGIN } from '@shared/featureFlags';
 import {
   getModelThinkingLevels,
   ModelRuntimeProfile,
@@ -31,6 +33,7 @@ import {
   readRememberedModelThinkingLevel,
   rememberModelThinkingLevel,
 } from '../services/modelThinkingLevelMemory';
+import { isLocalThinkingModel, localThinkingLevels } from '../services/newTaskModelSelection';
 import { RootState } from '../store';
 import type { Model, ModelCustomTag } from '../store/slices/modelSlice';
 import { getModelIdentityKey, isSameModelIdentity, ServerModelLoadStatus, setDshPluginModels, setSelectedModel } from '../store/slices/modelSlice';
@@ -93,6 +96,9 @@ const DROPDOWN_MAX_HEIGHT = 380; // list max-h-72 plus the tab area and current-
 // Compact rows reserve separate columns for names, tags, multipliers and status.
 // Long names truncate consistently instead of pushing the other columns around.
 const DROPDOWN_WIDTH = 360;
+const SUMMARY_WIDTH = 252;
+const PickerPage = { Summary: 'summary', Models: 'models', Effort: 'effort' } as const;
+type PickerPage = typeof PickerPage[keyof typeof PickerPage];
 const MODEL_ITEM_HEIGHT = 36; // py-2 row with a 20px line
 const LIST_VERTICAL_PADDING = 8; // scroll container py-1
 const LIST_MAX_HEIGHT = 288; // default cap for the scrollable model list (18rem)
@@ -205,7 +211,18 @@ export const ModelAccessPromptModal: React.FC<ModelAccessPromptModalProps> = ({
   const busyPrompt = promptKind === ModelAccessPromptKind.Busy;
   const agenticNotReadyPrompt = promptKind === ModelAccessPromptKind.AgenticNotReady;
   const loginPrompt = promptKind === ModelAccessPromptKind.Login;
-  const purchaseOffer = useModelPurchaseOffer(promptKind === ModelAccessPromptKind.Subscribe, onClose);
+  const purchaseOffer = useModelPurchaseOffer(!HIDE_ENTERPRISE_LOGIN && promptKind === ModelAccessPromptKind.Subscribe, onClose);
+  if (HIDE_ENTERPRISE_LOGIN && !busyPrompt && !agenticNotReadyPrompt) {
+    return (
+      <Modal onClose={onClose} overlayClassName="fixed inset-0 z-[10050] flex items-center justify-center modal-backdrop px-4"
+        className="modal-content w-full max-w-sm rounded-2xl border border-border bg-surface p-5 shadow-modal">
+        <p className="text-sm text-foreground">{i18nService.t('accountFeatureUnavailable')}</p>
+        <button type="button" onClick={onClose} className="mt-4 w-full rounded-lg bg-action py-2 text-sm text-action-foreground">
+          {i18nService.t('close')}
+        </button>
+      </Modal>
+    );
+  }
   const resolvedTitleKey = titleKey ?? (
     busyPrompt ? 'modelBusyBadge' : agenticNotReadyPrompt
       ? 'modelSelectorAgenticNotReadyTitle'
@@ -598,6 +615,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
   allowPresets = true,
 }) => {
   const dispatch = useDispatch();
+  const [page, setPage] = React.useState<PickerPage>(PickerPage.Summary);
   const [isOpen, setIsOpen] = React.useState(false);
   const [resolvedDirection, setResolvedDirection] = React.useState<'up' | 'down'>('down');
   const [portalStyle, setPortalStyle] = React.useState<React.CSSProperties>({});
@@ -650,6 +668,17 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     ? { ...selectedValue, busy: currentModelMetadata.busy, accessible: currentModelMetadata.accessible,
       contextWindow: currentModelMetadata.contextWindow, contextWindowOptions: currentModelMetadata.contextWindowOptions }
     : selectedValue, [selectedValue, currentModelMetadata]);
+  const effortModel = thinkingSelectionEnabled && currentModelMetadata
+    && !selectedValue?.presetId && !currentModelMetadata.busy && currentModelMetadata.accessible !== false
+    && (isLocalThinkingModel(currentModelMetadata) || canConfigureModelThinking(currentModelMetadata))
+    ? currentModelMetadata : null;
+  const effortLevels = effortModel ? localThinkingLevels(effortModel) : [];
+  const activeEffort = thinkingLevel && effortLevels.includes(thinkingLevel)
+    ? thinkingLevel : effortModel?.thinkingConfig?.defaultLevel;
+  const hasEffort = !!effortModel && effortLevels.length > 0;
+  const effortLabel = activeEffort ? getModelThinkingLevelLabel(activeEffort) : i18nService.t('modelPresetThinkingDefault');
+  const showModels = !hasEffort || page === PickerPage.Models;
+  const pickerWidth = showModels ? DROPDOWN_WIDTH : SUMMARY_WIDTH;
   const isPluginModelSelected = selectedModel?.isDshPluginModel === true;
   const isCustomModelSelected = Boolean(selectedModel?.providerKey
     && !selectedModel.isServerModel
@@ -883,7 +912,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
       anchorRight: rect.right,
       alignToTriggerEnd: alignDropdownToTriggerEnd,
       viewportWidth: window.innerWidth,
-      preferredWidth: DROPDOWN_WIDTH,
+      preferredWidth: pickerWidth,
       boundaryLeft,
       boundaryRight,
       margin: DROPDOWN_VIEWPORT_MARGIN,
@@ -902,7 +931,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     }
 
     setPortalStyle(nextStyle);
-  }, [alignDropdownToTriggerEnd, resolvePortalHorizontalBounds]);
+  }, [alignDropdownToTriggerEnd, pickerWidth, resolvePortalHorizontalBounds]);
 
   const updateInPlacePlacement = React.useCallback(() => {
     const container = containerRef.current;
@@ -913,20 +942,22 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     const placement = resolvePopoverPlacement(container, {
       preferredAlign: alignDropdownToTriggerEnd ? 'right' : 'left',
       estimatedHeight: DROPDOWN_MAX_HEIGHT,
-      desiredWidth: DROPDOWN_WIDTH,
+      desiredWidth: pickerWidth,
     });
     const next = {
       alignEnd: placement.alignSide === 'right',
-      width: placement.maxWidth ?? DROPDOWN_WIDTH,
+      width: placement.maxWidth ?? pickerWidth,
     };
     setInPlacePlacement(current => (
       current.alignEnd === next.alignEnd && current.width === next.width ? current : next
     ));
-  }, [alignDropdownToTriggerEnd]);
+  }, [alignDropdownToTriggerEnd, pickerWidth]);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!isOpen) return;
 
+    if (portal) updatePortalPosition(resolvedDirection);
+    else updateInPlacePlacement();
     setListMaxHeight(resolveListMaxHeight(resolvedDirection));
     const handlePositionUpdate = (event?: Event) => {
       // Scrolls inside the dropdown itself (e.g. the model list) do not move the trigger.
@@ -956,7 +987,8 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
   }, [isOpen, portal, resolvedDirection, updatePortalPosition, updateInPlacePlacement, resolveListMaxHeight, resolvePortalHorizontalBounds]);
 
   React.useLayoutEffect(() => {
-    if (!isOpen || !selectedModelKey) return;
+    if (!isOpen) return;
+    if (!selectedModelKey) return;
 
     const scrollContainer = scrollContainerRef.current;
     const selectedItem = selectedItemRef.current;
@@ -968,7 +1000,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     const targetScrollTop = selectedOffsetTop - ((scrollContainer.clientHeight - selectedItem.offsetHeight) / 2);
     const maxScrollTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
     scrollContainer.scrollTop = Math.min(Math.max(0, targetScrollTop), maxScrollTop);
-  }, [isOpen, selectedModelKey, visibleGroup, visibleModels.length, listMaxHeight]);
+  }, [isOpen, showModels, selectedModelKey, visibleGroup, visibleModels.length, listMaxHeight]);
 
   React.useLayoutEffect(() => {
     if (!isOpen || !moreModelsExpanded || !revealMoreModelsOnExpandRef.current) return;
@@ -996,14 +1028,9 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
   const toggleOpen = () => {
     if (disabled) return;
     if (!isOpen) {
+      setPage(PickerPage.Summary);
       const nextDirection = resolveDirection();
       setResolvedDirection(nextDirection);
-      setListMaxHeight(resolveListMaxHeight(nextDirection));
-      if (portal) {
-        updatePortalPosition(nextDirection);
-      } else {
-        updateInPlacePlacement();
-      }
       const preferredGroup = getPreferredGroup();
       setActiveGroup(preferredGroup);
       setMoreModelsExpanded(
@@ -1019,6 +1046,10 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     model: Model,
     requestedLevel?: ModelThinkingLevelType,
   ): ModelThinkingLevelType | undefined => {
+    if (thinkingSelectionEnabled && isLocalThinkingModel(model) && !model.thinkingConfig) {
+      const level = isSelected(model) ? thinkingLevel : readRememberedModelThinkingLevel(getModelIdentityKey(model));
+      return level && localThinkingLevels(model).includes(level) ? level : undefined;
+    }
     if (!canConfigureModelThinking(model)) return undefined;
     const config = model.thinkingConfig;
     if (!config) return undefined;
@@ -1165,6 +1196,12 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     setContextWindowMenuStyle(style => ({ ...style, top: nextTop }));
   }, [isContextWindowMenuOpen, contextWindowMenuStyle.left]);
 
+  const returnToSummary = React.useCallback(() => {
+    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    setHoveredModel(null);
+    setPage(PickerPage.Summary);
+  }, []);
+
   React.useEffect(() => {
     if (!isOpen) return;
     const handleEscape = (event: KeyboardEvent) => {
@@ -1173,13 +1210,15 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
         setIsThinkingMenuOpen(false);
       } else if (isContextWindowMenuOpen) {
         setIsContextWindowMenuOpen(false);
+      } else if (hasEffort && page !== PickerPage.Summary) {
+        returnToSummary();
       } else {
         setIsOpen(false);
       }
     };
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
-  }, [isOpen, isThinkingMenuOpen, isContextWindowMenuOpen]);
+  }, [isOpen, isThinkingMenuOpen, isContextWindowMenuOpen, hasEffort, page, returnToSummary]);
 
   React.useEffect(() => () => {
     if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
@@ -1206,6 +1245,14 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     selectedModelUnavailableFallbackLogKey,
     showSelectedModelUnavailableFallback,
   ]);
+
+  React.useLayoutEffect(() => {
+    if (isOpen && hasEffort) {
+      const menu = dropdownRef.current;
+      const target = menu?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]') ?? menu?.querySelector('button');
+      target?.focus({ preventScroll: true });
+    }
+  }, [isOpen, hasEffort, page]);
 
   // 如果没有可用模型，显示提示
   if (availableModels.length === 0) {
@@ -1241,7 +1288,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
       );
     }
 
-    if (shouldRenderPlanModelLoginPrompt(availableModels.length, isLoggedIn)) {
+    if (!HIDE_ENTERPRISE_LOGIN && shouldRenderPlanModelLoginPrompt(availableModels.length, isLoggedIn)) {
       return (
         <div ref={containerRef} className="relative">
           <Tooltip
@@ -1486,7 +1533,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
               {!iconOnlyBadges && <span className="truncate">{i18nService.t('modelLimitedFreeBadge')}</span>}
             </span>
           )}
-          {model.subscriptionPriority && (
+          {!HIDE_ENTERPRISE_LOGIN && model.subscriptionPriority && (
             <span className="inline-flex min-w-0 max-w-full items-center gap-[3px] whitespace-nowrap rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[10px] leading-none text-amber-700 dark:text-amber-300" title={i18nService.t('modelSubscriptionPriorityHint')}>
               <VipDiamondLineIcon className="h-3.5 w-3.5 shrink-0" />
               {!iconOnlyBadges && <span className="truncate">{i18nService.t('modelSubscriptionPriorityBadge')}</span>}
@@ -1617,7 +1664,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
             </p>
           </div>
         )}
-        {!hoveredModel.busy && hoveredModel.subscriptionPriority && (
+        {!HIDE_ENTERPRISE_LOGIN && !hoveredModel.busy && hoveredModel.subscriptionPriority && (
           <div className="mt-1 text-[11px] text-amber-700 dark:text-amber-300 leading-4">{i18nService.t('modelSubscriptionPriorityHint')}</div>
         )}
         {!hoveredModel.presetId && hoveredModel.customTag && (
@@ -1636,7 +1683,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
             {i18nService.t('serverModelAgenticNotReady')}
           </div>
         )}
-        {hoveredModel.costMultiplier != null && hoveredModel.costMultiplier > 0 && (
+        {!HIDE_ENTERPRISE_LOGIN && hoveredModel.costMultiplier != null && hoveredModel.costMultiplier > 0 && (
           <div className="mt-2 text-[11px] text-secondary">
             ({i18nService.t('modelCostMultiplierLabel')} x{hoveredModel.costMultiplier.toFixed(2)})
           </div>
@@ -1795,12 +1842,9 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     );
   };
 
-  const dropdown = isOpen ? (
-    <div
-      ref={dropdownRef}
-      style={portal ? portalStyle : { width: inPlacePlacement.width }}
-      className={`${portal ? '' : `absolute ${dropdownPositionClass} ${dropdownAlignmentClass}`} bg-surface rounded-xl popover-enter shadow-popover z-50 border-border border overflow-hidden`}
-    >
+  const pageMaxHeight = hasEffort ? Math.max(40, listMaxHeight - 36) : listMaxHeight;
+  const modelList = isOpen && showModels && (
+    <>
       {shouldShowGroupTabs && renderGroupTabs()}
       {connectionState && (
         <AccountConnectionNotice state={connectionState} className="w-full px-3 py-2 text-xs" disabled={disabled} />
@@ -1808,8 +1852,8 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
       <div
         ref={scrollContainerRef}
         style={{
-          maxHeight: listMaxHeight,
-          minHeight: stableListMinHeight !== undefined ? Math.min(stableListMinHeight, listMaxHeight) : undefined,
+          maxHeight: pageMaxHeight,
+          minHeight: stableListMinHeight !== undefined ? Math.min(stableListMinHeight, pageMaxHeight) : undefined,
         }}
         className="model-selector-scroll overflow-y-auto px-1.5 py-1"
       >
@@ -1829,13 +1873,66 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
         {renderMoreModelsSection()}
       </div>
       {renderCurrentModelFooter()}
+    </>
+  );
+
+  const dropdown = isOpen ? (
+    <div
+      ref={dropdownRef}
+      style={portal ? portalStyle : { width: inPlacePlacement.width }}
+      className={`${portal ? '' : `absolute ${dropdownPositionClass} ${dropdownAlignmentClass}`} bg-surface rounded-xl popover-enter shadow-popover z-50 border-border border overflow-hidden`}
+    >
+      {hasEffort && page === PickerPage.Summary && (
+        <div className="p-1">
+          {[
+            { id: PickerPage.Models, label: i18nService.t('model'), value: effortModel.name },
+            { id: PickerPage.Effort, label: i18nService.t('modelReasoningLevel'), value: effortLabel },
+          ].map(row => (
+            <button key={row.id} type="button" disabled={disabled} onClick={() => setPage(row.id)}
+              className="flex h-9 w-full items-center gap-2 rounded-lg px-2 text-[13px] text-foreground hover:bg-surface-raised focus-visible:bg-surface-raised">
+              <span className="shrink-0">{row.label}</span>
+              <span className="ml-auto truncate text-secondary">{row.value}</span>
+              <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-secondary" />
+            </button>
+          ))}
+        </div>
+      )}
+      {hasEffort && page !== PickerPage.Summary && (
+        <button type="button" title={i18nService.t('back')} onClick={returnToSummary}
+          className="flex h-9 w-full items-center gap-1.5 border-b border-border px-3 text-[13px] text-foreground hover:bg-surface-raised">
+          <ChevronLeftIcon className="h-3.5 w-3.5" />
+          {i18nService.t(showModels ? 'model' : 'modelReasoningLevel')}
+        </button>
+      )}
+      {modelList}
+      {hasEffort && page === PickerPage.Effort && (
+        <div className="overflow-y-auto p-1" style={{ maxHeight: pageMaxHeight }}>
+          {(effortModel.thinkingConfig ? effortLevels : [undefined, ...effortLevels]).map(level => (
+            <button key={level ?? 'default'} type="button" disabled={disabled} aria-pressed={level === activeEffort}
+              className="flex h-9 w-full items-center justify-between rounded-lg px-2 text-[13px] text-foreground hover:bg-surface-raised focus-visible:bg-surface-raised"
+              onClick={() => {
+                setIsOpen(false);
+                if (level === activeEffort) return;
+                rememberModelThinkingLevel(getModelIdentityKey(effortModel), level);
+                onChange?.(effortModel, {
+                  group: getModelGroup(effortModel) ?? visibleGroup,
+                  thinkingLevel: level,
+                  thinkingOnly: true,
+                });
+              }}>
+              {level ? getModelThinkingLevelLabel(level) : i18nService.t('modelPresetThinkingDefault')}
+              {level === activeEffort && <CheckIcon className="h-4 w-4 text-primary" />}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   ) : null;
 
   return (
     <div
       ref={containerRef}
-      className={`relative ${iconOnly ? 'shrink-0' : 'w-fit min-w-0 max-w-full'} ${disabled ? 'cursor-wait' : 'cursor-pointer'}`}
+      className={`relative flex items-center ${iconOnly ? 'shrink-0' : 'w-fit min-w-0 max-w-full'} ${disabled ? 'cursor-wait' : 'cursor-pointer'}`}
     >
       <Tooltip
         className={iconOnly ? undefined : triggerMaxWidthClass}
@@ -1849,7 +1946,9 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
           type="button"
           disabled={disabled}
           onClick={toggleOpen}
-          aria-label={iconOnly ? `${i18nService.t('model')}: ${triggerLabel}` : undefined}
+          aria-label={hasEffort
+            ? `${i18nService.t('model')}: ${triggerLabel}, ${i18nService.t('modelReasoningLevel')}: ${effortLabel}`
+            : iconOnly ? `${i18nService.t('model')}: ${triggerLabel}` : undefined}
           aria-expanded={isOpen}
           className={`flex min-w-0 items-center overflow-hidden hover:bg-surface-raised text-foreground transition-colors disabled:opacity-70 disabled:cursor-wait ${triggerClassName} ${selectedModel?.busy ? 'text-secondary opacity-60 grayscale' : ''} ${isOpen ? 'bg-surface-raised' : ''}`}
         >
@@ -1877,7 +1976,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
               )}
             </span>
           )}
-          {!iconOnly && isCustomModelSelected && (
+          {!hasEffort && !iconOnly && isCustomModelSelected && (
             <span
               className="inline-flex h-5 shrink-0 items-center gap-1 rounded-md bg-emerald-600/[0.07] px-1.5 text-[11px] font-medium leading-none text-emerald-800 ring-1 ring-inset ring-emerald-700/[0.08] dark:bg-emerald-400/[0.08] dark:text-emerald-200 dark:ring-emerald-300/[0.12]"
               title={customProviderName
@@ -1896,7 +1995,10 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
               )}
             </span>
           )}
-          <span className={iconOnly ? 'sr-only' : `${triggerTextClassName} min-w-0 truncate`}>{selectedModel?.name ?? defaultLabel ?? ''}</span>
+          <span className={iconOnly ? 'sr-only' : `${triggerTextClassName} min-w-0 truncate`}>{triggerLabel}</span>
+          {hasEffort && !iconOnly && activeEffort && (
+            <span className="shrink-0 text-[13px] text-secondary">{effortLabel}</span>
+          )}
           {isModelAgenticBlocked(selectedModel) && (
             <ClockIcon
               className={`${iconOnly ? 'absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-surface' : 'h-3.5 w-3.5 shrink-0'} text-amber-600 dark:text-amber-300`}

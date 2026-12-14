@@ -66,6 +66,14 @@ test('remembers a thinking level per model instead of one shared level', () => {
   });
 });
 
+test('restoring model default clears the previous manual effort', () => {
+  const storage = installLocalStorage({});
+  rememberModelThinkingLevel(PRO_KEY, ModelThinkingLevel.High);
+  rememberModelThinkingLevel(PRO_KEY, undefined);
+  expect(readRememberedModelThinkingLevel(PRO_KEY)).toBeUndefined();
+  expect(readStoredMemory(storage)).toEqual({});
+});
+
 test('reloads remembered levels from storage', () => {
   installLocalStorage({
     [STORAGE_KEY]: JSON.stringify({ [PRO_KEY]: ModelThinkingLevel.Max }),

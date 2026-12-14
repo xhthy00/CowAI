@@ -27,6 +27,12 @@ import { browserLoginSession, BrowserLoginStatus } from './browserLoginSession';
 import { getPortalLoginUrl } from './endpoints';
 import { i18nService } from './i18n';
 
+// Exercise catalog retries in the login-enabled build.
+vi.mock('@shared/featureFlags', async importOriginal => ({
+  ...await importOriginal<typeof import('@shared/featureFlags')>(),
+  HIDE_ENTERPRISE_LOGIN: false,
+}));
+
 afterEach(() => {
   authService.destroy();
   browserLoginSession.clear();

@@ -1071,7 +1071,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             onBatchSelectableItemsChange={handleBatchSelectableItemsChange}
           />
         </div>
-        {!isBatchMode && (
+        {!hideLogin && !isBatchMode && (
           <SidebarExperienceSlot
             hidden={hideAdBanner || paymentGuideOwnsSlot}
             onVisibleChange={setIsSidebarBannerVisible}
@@ -1160,7 +1160,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               </div>
             )}
             <div className="ml-auto flex shrink-0 items-center justify-end gap-1">
-              {ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC && (
+              {!hideLogin && ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC && (
                 <SidebarRemoteControlButton
                   ref={remoteControlButton}
                   isOpen={remoteOpen}

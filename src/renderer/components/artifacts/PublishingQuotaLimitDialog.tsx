@@ -1,4 +1,5 @@
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
+import { HIDE_ENTERPRISE_LOGIN } from '@shared/featureFlags';
 import {
   PublishingCountMode,
   PublishingIdentityType,
@@ -87,7 +88,7 @@ const PublishingQuotaLimitDialog: React.FC<PublishingQuotaLimitDialogProps> = ({
     onClose();
   }, [onClose, reportAction]);
 
-  if (isFreeTrialLimit) {
+  if (isFreeTrialLimit && !HIDE_ENTERPRISE_LOGIN) {
     const trialFeatureLabel = t(isFile
       ? 'publishingTrialFeatureShare'
       : 'publishingTrialFeatureSite');
@@ -180,12 +181,13 @@ const PublishingQuotaLimitDialog: React.FC<PublishingQuotaLimitDialogProps> = ({
         <div className="mt-6 flex justify-end gap-3">
           <button
             type="button"
+            ref={HIDE_ENTERPRISE_LOGIN ? initialButtonRef : undefined}
             onClick={handleClose}
             className="h-9 rounded-lg border border-border px-4 text-sm text-secondary hover:bg-surface"
           >
-            {t('cancel')}
+            {t(HIDE_ENTERPRISE_LOGIN ? 'close' : 'cancel')}
           </button>
-          <button
+          {!HIDE_ENTERPRISE_LOGIN && <button
             ref={initialButtonRef}
             type="button"
             onClick={() => {
@@ -199,7 +201,7 @@ const PublishingQuotaLimitDialog: React.FC<PublishingQuotaLimitDialogProps> = ({
             className="h-9 rounded-lg bg-action px-5 text-sm font-medium text-action-foreground transition-colors hover:bg-action-hover"
           >
             {t('publishingQuotaManage')}
-          </button>
+          </button>}
         </div>
       </div>
     </PublishingRestrictionDialogShell>

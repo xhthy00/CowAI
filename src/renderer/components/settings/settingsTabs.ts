@@ -1,4 +1,4 @@
-import { ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../../../shared/featureFlags';
+import { ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC, HIDE_ENTERPRISE_LOGIN } from '../../../shared/featureFlags';
 export const SettingsTabId = {
   General: 'general',
   Appearance: 'appearance',
@@ -36,7 +36,7 @@ export const SETTINGS_TAB_ORDER: readonly SettingsTab[] = [
   SettingsTabId.Experimental,
   SettingsTabId.Shortcuts,
   SettingsTabId.DataPrivacy,
-  SettingsTabId.Help,
+  ...(HIDE_ENTERPRISE_LOGIN ? [] : [SettingsTabId.Help]),
   SettingsTabId.About,
 ];
 
@@ -49,7 +49,7 @@ export const RETIRED_SETTINGS_TABS: ReadonlySet<SettingsTab> = new Set<SettingsT
 ]);
 
 export const normalizeSettingsTab = (tab?: SettingsTab): SettingsTab => (
-  !tab || RETIRED_SETTINGS_TABS.has(tab) || (!ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC && tab === SettingsTabId.RemoteDevices) ? SettingsTabId.General : tab
+  tab && SETTINGS_TAB_ORDER.includes(tab) ? tab : SettingsTabId.General
 );
 
 export const filterVisibleSettingsTabs = <T extends { key: SettingsTab }>(

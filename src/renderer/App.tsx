@@ -17,7 +17,7 @@ import { AuthAccessPolicy } from '../shared/auth/constants';
 import { BrowserPasskeyUiEvent } from '../shared/browserWebAccess/passkeys';
 import { OpenClawQuestion } from '../shared/cowork/openclawQuestion';
 import { DesktopCompanionMainPage } from '../shared/desktopCompanion/constants';
-import { ENABLE_EXPERT_PLAZA_UI, ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../shared/featureFlags';
+import { ENABLE_EXPERT_PLAZA_UI, ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC, HIDE_ENTERPRISE_LOGIN } from '../shared/featureFlags';
 import { FeedbackUiEvent } from '../shared/feedback/constants';
 import { ImageCreation } from '../shared/imageCreation/constants';
 import {
@@ -273,7 +273,7 @@ const App: React.FC = () => {
   const [privacyAgreed, setPrivacyAgreed] = useState<boolean | null>(null);
   // Start blocked on mount so secondary startup pop-ups wait until LaunchAdModal
   // finishes its initial eligibility check (or settles via its guard timer).
-  const [isLaunchAdBlocking, setIsLaunchAdBlocking] = useState(true);
+  const [isLaunchAdBlocking, setIsLaunchAdBlocking] = useState(!HIDE_ENTERPRISE_LOGIN);
   const [isNewUserOnboardingDismissed, setIsNewUserOnboardingDismissed] = useState(false);
   const [enterpriseConfig, setEnterpriseConfig] = useState<{
     ui?: Record<string, 'hide' | 'disable' | 'readonly'>;
@@ -322,7 +322,7 @@ const App: React.FC = () => {
     authIsLoggedIn,
     authHasUser: Boolean(authUser),
     authSessionStatus,
-    enterpriseLoginHidden: enterpriseConfig?.ui?.login === 'hide',
+    enterpriseLoginHidden: HIDE_ENTERPRISE_LOGIN,
     privacyAgreed,
     isNewUserOnboardingDismissed,
     isUpdateInteractionBlocked,
@@ -1207,7 +1207,7 @@ const App: React.FC = () => {
 
   const handleShowLogin = useCallback(() => {
     setRemoteControlGeneration(null);
-    if (enterpriseConfig?.ui?.login === 'hide') {
+    if (HIDE_ENTERPRISE_LOGIN) {
       showToast(i18nService.t('remoteLoginUnavailable'));
       return;
     }
@@ -1216,7 +1216,7 @@ const App: React.FC = () => {
       if (generation === store.getState().auth.accountGeneration) showToast(i18nService.t('remoteLoginFailed'));
     };
     void authService.login().then(result => { if (!result.success) reportFailure(); }).catch(reportFailure);
-  }, [enterpriseConfig, showToast]);
+  }, [showToast]);
 
   const handleOpenOwnershipTask = useCallback(async (sessionId: string) => {
     const generation = store.getState().auth.accountGeneration;
@@ -1383,7 +1383,7 @@ const App: React.FC = () => {
   // Only a verified account completes browser login. Enter the existing home
   // immediately; gateway/model preparation has its own UI and lifecycle.
   useEffect(() => {
-    if (privacyAgreed !== false || (!authUser && !authIsLoggedIn)) return;
+    if (HIDE_ENTERPRISE_LOGIN || privacyAgreed !== false || (!authUser && !authIsLoggedIn)) return;
     coworkService.clearSession();
     setMainView(MainView.Cowork);
     setIsNewUserOnboardingDismissed(true);
@@ -1440,11 +1440,11 @@ const App: React.FC = () => {
     });
 
     if (config.providers) {
-      const allModels: { id: string; name: string; provider?: string; providerKey?: string; openClawProviderId?: string; supportsImage?: boolean }[] = [];
+      const allModels: { id: string; name: string; provider?: string; providerKey?: string; openClawProviderId?: string; supportsImage?: boolean; supportsThinking?: boolean }[] = [];
       Object.entries(config.providers).forEach(([providerName, providerConfig]) => {
         if (providerConfig.enabled && providerConfig.models) {
           const openClawProviderId = ProviderRegistry.getOpenClawProviderIdForConfig(providerName, providerConfig);
-          providerConfig.models.forEach((model: { id: string; name: string; supportsImage?: boolean }) => {
+          providerConfig.models.forEach(model => {
             allModels.push({
               id: model.id,
               name: model.name,
@@ -1452,6 +1452,7 @@ const App: React.FC = () => {
               providerKey: providerName,
               openClawProviderId,
               supportsImage: model.supportsImage ?? false,
+              supportsThinking: ProviderRegistry.resolveModelSupportsThinking(providerName, model.id, model.supportsThinking, model.capabilityOverrides?.thinking),
             });
           });
         }
@@ -2056,7 +2057,7 @@ const App: React.FC = () => {
 
   // The post-restart notes wait for the launch ad check and any other blocking
   // surface so they never stack on top of another dialog.
-  const isWhatsNewVisible = whatsNewInfo !== null
+  const isWhatsNewVisible = !HIDE_ENTERPRISE_LOGIN && whatsNewInfo !== null
     && privacyAgreed === true
     && !isLaunchAdBlocking
     && !showSettings
@@ -2208,7 +2209,7 @@ const App: React.FC = () => {
               >
                 {i18nService.t('restartApp')}
               </button>
-              {enterpriseConfigLoaded && privacyAgreed === true && (!authGate.isLoginRequired || authIsLoggedIn) && (
+              {enterpriseConfigLoaded && (HIDE_ENTERPRISE_LOGIN || privacyAgreed === true) && (!authGate.isLoginRequired || authIsLoggedIn) && (
                 <button
                   onClick={() => handleShowSettings()}
                   className="px-6 py-2.5 border border-border text-foreground hover:bg-surface-raised rounded-xl transition-colors text-sm font-medium"
@@ -2309,15 +2310,17 @@ const App: React.FC = () => {
         <OwnershipHost onOpenTask={handleOpenOwnershipTask} />
         <LegacyHistorySyncModal onOpenTask={handleOpenLegacyTask} />
       </>}
-      <LaunchAdModal
-        enabled={privacyAgreed === true && !isOverlayActive}
-        onBlockingChange={setIsLaunchAdBlocking}
-      />
-      <StartupCreditCampaign
-        enabled={privacyAgreed === true && !isEnterpriseAccount}
-        deferred={isLaunchAdBlocking}
-      />
-      <DailyCheckInCelebrationHost />
+      {!HIDE_ENTERPRISE_LOGIN && <>
+        <LaunchAdModal
+          enabled={privacyAgreed === true && !isOverlayActive}
+          onBlockingChange={setIsLaunchAdBlocking}
+        />
+        <StartupCreditCampaign
+          enabled={privacyAgreed === true && !isEnterpriseAccount}
+          deferred={isLaunchAdBlocking}
+        />
+        <DailyCheckInCelebrationHost />
+      </>}
       {windowsStandaloneTitleBar}
       <div
         className="relative flex flex-1 min-h-0 overflow-hidden"
@@ -2349,7 +2352,7 @@ const App: React.FC = () => {
           onWidthChange={setSidebarWidth}
           updateNotice={!isSidebarCollapsed && !isUpdateInteractionBlocked ? updateCard : null}
           hideAdBanner={isUpdateCardExpanded}
-          hideLogin={enterpriseConfig?.ui?.login === 'hide'}
+          hideLogin={HIDE_ENTERPRISE_LOGIN}
         />
         <div className="flex-1 min-w-0">
           {/* The main area meets the sidebar edge to edge (no inset card

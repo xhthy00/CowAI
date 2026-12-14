@@ -1,4 +1,4 @@
-import { ProviderName } from '@shared/providers';
+import { ProviderName, ProviderRegistry } from '@shared/providers';
 
 import { getProviderDisplayName } from '../../config';
 import {
@@ -19,6 +19,7 @@ export interface AvailableModelEntry {
   providerKey?: string;
   openClawProviderId?: string;
   supportsImage?: boolean;
+  supportsThinking?: boolean;
 }
 
 export const normalizeProvidersForSettingsSave = (providers: ProvidersConfig): ProvidersConfig => (
@@ -67,6 +68,7 @@ export const buildAvailableModelsFromProviders = (
           providerKey: providerName,
           openClawProviderId,
           supportsImage: resolveModelSupportsImageForProvider(providerName, model),
+          supportsThinking: ProviderRegistry.resolveModelSupportsThinking(providerName, model.id, model.supportsThinking, model.capabilityOverrides?.thinking),
         });
       });
     }

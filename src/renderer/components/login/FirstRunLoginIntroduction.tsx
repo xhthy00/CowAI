@@ -1,5 +1,6 @@
 import { CloudIcon, ComputerDesktopIcon, KeyIcon, SparklesIcon } from '@heroicons/react/24/outline';
 import { AuthGateReason } from '@shared/auth/constants';
+import { HIDE_ENTERPRISE_LOGIN } from '@shared/featureFlags';
 import React, { useEffect, useState } from 'react';
 
 import { authService } from '../../services/auth';
@@ -28,7 +29,8 @@ const FirstRunLoginIntroduction: React.FC<FirstRunLoginIntroductionProps> = ({
   gateReason = AuthGateReason.FirstRun,
 }) => {
   const session = useBrowserLoginSession();
-  const [showGuest, setShowGuest] = useState(false);
+  const [guestSelected, setGuestSelected] = useState(false);
+  const showGuest = guestSelected || (!forced && HIDE_ENTERPRISE_LOGIN);
   const [continuing, setContinuing] = useState(false);
   const [continueFailed, setContinueFailed] = useState(false);
   const t = i18nService.t.bind(i18nService);
@@ -44,7 +46,7 @@ const FirstRunLoginIntroduction: React.FC<FirstRunLoginIntroductionProps> = ({
 
   useEffect(() => {
     if (forced && showGuest) {
-      setShowGuest(false);
+      setGuestSelected(false);
     }
   }, [forced, showGuest]);
 
@@ -64,7 +66,7 @@ const FirstRunLoginIntroduction: React.FC<FirstRunLoginIntroductionProps> = ({
       authGateReason: gateReason ?? AuthGateReason.FirstRun,
     });
     void authService.cancelLogin();
-    setShowGuest(false);
+    setGuestSelected(false);
   };
 
   const close = () => {
@@ -75,7 +77,7 @@ const FirstRunLoginIntroduction: React.FC<FirstRunLoginIntroductionProps> = ({
     }
     if (forced || !onContinueAsGuest) return;
     setContinueFailed(false);
-    setShowGuest(value => !value);
+    setGuestSelected(value => !value);
   };
 
   const continueAsGuest = async () => {
@@ -119,7 +121,7 @@ const FirstRunLoginIntroduction: React.FC<FirstRunLoginIntroductionProps> = ({
       showcasePaused={session !== null || (!forced && showGuest)}
       hideClose={forced || session !== null || showGuest}
       dismissOnBackdrop={false}
-      allowEscape={!forced || session !== null}
+      allowEscape={(!forced && !HIDE_ENTERPRISE_LOGIN) || session !== null}
     >
       {session ? <BrowserLoginWaitPanel session={session} onRetry={start} onCancel={cancel} /> : !forced && showGuest ? (
         <div className="login-first-run-panel" data-testid="first-run-guest">
@@ -137,7 +139,9 @@ const FirstRunLoginIntroduction: React.FC<FirstRunLoginIntroductionProps> = ({
             <button type="button" className="login-first-run-secondary" disabled={continuing} onClick={() => { void continueAsGuest(); }}>
               {t(continuing ? 'loading' : 'firstRunGuestContinue')}
             </button>
-            <button type="button" className="login-first-run-text" disabled={continuing} onClick={close}>{t('firstRunBackToLogin')}</button>
+            {!HIDE_ENTERPRISE_LOGIN && (
+              <button type="button" className="login-first-run-text" disabled={continuing} onClick={close}>{t('firstRunBackToLogin')}</button>
+            )}
             {continueFailed && <p role="alert" className="login-first-run-note">{t('firstRunContinueFailed')}</p>}
           </div>
           {agreement}

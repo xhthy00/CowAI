@@ -1,5 +1,6 @@
 import { ArrowPathIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import type { CoworkBrowserAnnotationMessageBatch } from '@shared/cowork/browserAnnotations';
+import { HIDE_ENTERPRISE_LOGIN } from '@shared/featureFlags';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -496,11 +497,11 @@ const CoworkView: React.FC<CoworkViewProps> = ({
         try {
           const apiConfig = await coworkService.checkApiConfig();
           if (apiConfig && !apiConfig.hasConfig) {
-            // No usable model config: steer toward plan models (login/subscribe)
-            // rather than opening the custom-model settings page uninvited.
-            setModelAccessPrompt(
-              isLoggedIn ? ModelAccessPromptKind.Subscribe : ModelAccessPromptKind.Login,
-            );
+            if (HIDE_ENTERPRISE_LOGIN) {
+              window.dispatchEvent(new CustomEvent('app:showToast', { detail: i18nService.t('coworkModelSettingsRequired') }));
+            } else {
+              setModelAccessPrompt(isLoggedIn ? ModelAccessPromptKind.Subscribe : ModelAccessPromptKind.Login);
+            }
             isStartingRef.current = false;
             return false;
           }
@@ -972,31 +973,33 @@ const CoworkView: React.FC<CoworkViewProps> = ({
               </div>
             )}
           </div>
-          <div className="non-draggable flex min-w-0 items-center">
-            {!isEnterpriseAccount && startupCreditEntry.available && (
-              <button
-                type="button"
-                onClick={() => openStartupCreditCampaign()}
-                className="mr-2 inline-flex h-8 max-w-[240px] items-center gap-2 rounded-full border border-[#F0B58E] bg-[#FFF7F0] px-3 text-xs font-medium text-[#7C351C] shadow-[0_3px_12px_rgba(235,94,40,0.16)] transition-colors hover:border-[#E89C6C] hover:bg-[#FFEBDD] dark:border-[#704530] dark:bg-[#352A25] dark:text-[#F5C4A5] dark:shadow-[0_3px_14px_rgba(0,0,0,0.32)] dark:hover:bg-[#403029]"
-              >
-                <img
-                  src={startupCreditEntryGiftUrl}
-                  alt=""
-                  aria-hidden="true"
-                  className="startup-credit-entry-gift h-5 w-5 shrink-0"
-                />
-                <span className="truncate">
-                  {startupCreditEntry.label || i18nService.t('startupCreditMenuEntry')}
-                </span>
-              </button>
-            )}
-            <DailyCheckInHeaderEntry
-              enabled={!isEnterpriseAccount}
-              suppressed={!startupCreditEntry.resolved
-                || startupCreditEntry.available}
-            />
-            <HomeCreditsBadge />
-          </div>
+          {!HIDE_ENTERPRISE_LOGIN && (
+            <div className="non-draggable flex min-w-0 items-center">
+              {!isEnterpriseAccount && startupCreditEntry.available && (
+                <button
+                  type="button"
+                  onClick={() => openStartupCreditCampaign()}
+                  className="mr-2 inline-flex h-8 max-w-[240px] items-center gap-2 rounded-full border border-[#F0B58E] bg-[#FFF7F0] px-3 text-xs font-medium text-[#7C351C] shadow-[0_3px_12px_rgba(235,94,40,0.16)] transition-colors hover:border-[#E89C6C] hover:bg-[#FFEBDD] dark:border-[#704530] dark:bg-[#352A25] dark:text-[#F5C4A5] dark:shadow-[0_3px_14px_rgba(0,0,0,0.32)] dark:hover:bg-[#403029]"
+                >
+                  <img
+                    src={startupCreditEntryGiftUrl}
+                    alt=""
+                    aria-hidden="true"
+                    className="startup-credit-entry-gift h-5 w-5 shrink-0"
+                  />
+                  <span className="truncate">
+                    {startupCreditEntry.label || i18nService.t('startupCreditMenuEntry')}
+                  </span>
+                </button>
+              )}
+              <DailyCheckInHeaderEntry
+                enabled={!isEnterpriseAccount}
+                suppressed={!startupCreditEntry.resolved
+                  || startupCreditEntry.available}
+              />
+              <HomeCreditsBadge />
+            </div>
+          )}
         </div>
       )}
       <HomeArtifactPanelHeader
@@ -1208,7 +1211,7 @@ const CoworkView: React.FC<CoworkViewProps> = ({
                               promptInputRef.current?.focus();
                             }}
                           />
-                          <CreditsResetCampaignFloat />
+                          {!HIDE_ENTERPRISE_LOGIN && <CreditsResetCampaignFloat />}
                         </div>
                       </>
                     )}

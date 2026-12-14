@@ -51,13 +51,14 @@ export function readRememberedModelThinkingLevel(
 
 export function rememberModelThinkingLevel(
   modelKey: string,
-  level: ModelThinkingLevel,
+  level: ModelThinkingLevel | undefined,
 ): void {
   if (!modelKey || typeof window === 'undefined') return;
 
   const memory = readMemory();
   if (memory[modelKey] === level) return;
-  memory[modelKey] = level;
+  if (level) memory[modelKey] = level;
+  else delete memory[modelKey];
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memory));
   } catch {

@@ -14,7 +14,7 @@ import {
 } from '../../shared/browserWebAccess/constants';
 import { CoworkTempDirKind } from '../../shared/cowork/constants';
 import { DEFAULT_DESKTOP_COMPANION_PREFERENCES } from '../../shared/desktopCompanion/constants';
-import { ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC } from '../../shared/featureFlags';
+import { ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC, HIDE_ENTERPRISE_LOGIN } from '../../shared/featureFlags';
 import {
   normalizeNotificationSettings,
   TaskCompletionNotificationMode,
@@ -4530,7 +4530,7 @@ const Settings: React.FC<SettingsProps> = ({
   const renderTabContent = () => {
     switch(activeTab) {
       case SettingsTabId.RemoteDevices:
-        return <RemoteDeviceSettings onLogin={onShowLogin} loginAllowed={enterpriseConfig?.ui?.login !== 'hide'} />;
+        return <RemoteDeviceSettings onLogin={onShowLogin} loginAllowed={!HIDE_ENTERPRISE_LOGIN} />;
       case SettingsTabId.Experimental:
         return (
           <div className="space-y-8">
@@ -4580,7 +4580,7 @@ const Settings: React.FC<SettingsProps> = ({
           <DataPrivacySettingsSection
             showCloudSync={showCloudSync}
             onLogin={onShowLogin}
-            loginAllowed={enterpriseConfig?.ui?.login !== 'hide'}
+            loginAllowed={!HIDE_ENTERPRISE_LOGIN}
             tempStorageUsageBytes={tempStorageUsageBytes}
             tempStorageCleanableBytes={tempStorageCleanableBytes}
             tempStorageCleanResult={tempStorageCleanResult}
@@ -5257,22 +5257,24 @@ const Settings: React.FC<SettingsProps> = ({
               )}
             </div>
 
-            {showOpenSourceEntries && <AboutOpenSourceStarPrompt onAction={reportAboutOpenSourceAction} />}
+            {!HIDE_ENTERPRISE_LOGIN && showOpenSourceEntries && <AboutOpenSourceStarPrompt onAction={reportAboutOpenSourceAction} />}
 
             {/* Footer */}
             <div className="mt-auto w-full pt-14 pb-2 flex flex-col items-center">
               <div className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-2 ${SETTINGS_DESCRIPTION_TEXT} text-secondary`}>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleOpenServiceTerms();
-                  }}
-                  className="bg-transparent border-none appearance-none px-1.5 py-0.5 -mx-1.5 -my-0.5 rounded-md cursor-pointer hover:text-foreground transition-colors"
-                >
-                  {i18nService.t('aboutServiceTerms')}
-                </button>
-                <span className="text-xs opacity-40">|</span>
+                {!HIDE_ENTERPRISE_LOGIN && <>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleOpenServiceTerms();
+                    }}
+                    className="bg-transparent border-none appearance-none px-1.5 py-0.5 -mx-1.5 -my-0.5 rounded-md cursor-pointer hover:text-foreground transition-colors"
+                  >
+                    {i18nService.t('aboutServiceTerms')}
+                  </button>
+                  <span className="text-xs opacity-40">|</span>
+                </>}
                 <button
                   type="button"
                   onClick={(e) => {

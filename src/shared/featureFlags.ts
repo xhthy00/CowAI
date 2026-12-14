@@ -17,3 +17,6 @@ export const ENABLE_EXPERT_PLAZA_UI = true;
 
 /** Release switch for account cloud sync and phone access, including saved opt-ins. */
 export const ENABLE_MOBILE_REMOTE_AND_CLOUD_SYNC = true;
+
+/** Hide official login entry points and allow guest access in this build. */
+export const HIDE_ENTERPRISE_LOGIN = true;

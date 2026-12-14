@@ -36,9 +36,8 @@ export interface RendererAuthGateResolution {
 /**
  * Derive the top-level authentication gate mode for the main renderer window.
  *
- * - Legacy installations (`legacy_optional`) and enterprise packages hiding
- *   login (`ui.login === 'hide'`) retain the existing soft first-run gate and
- *   allow guest usage.
+ * - Hidden login skips both welcome screens without recording consent.
+ * - Legacy installations with login enabled retain the guest choice.
  * - Fresh installations (`login_required`) block access whenever the user is
  *   signed out or expired, while keeping offline/transiently-unavailable
  *   sessions with credentials open (`authIsLoggedIn === true`).
@@ -101,7 +100,8 @@ export function resolveRendererAuthGateState(
   }
 
   const shouldShowLegacyFirstRun = (
-    input.privacyAgreed === false
+    !input.enterpriseLoginHidden
+    && input.privacyAgreed === false
     && !input.authHasUser
     && !input.isNewUserOnboardingDismissed
     && !input.isUpdateInteractionBlocked

@@ -1,4 +1,5 @@
 import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon } from '@heroicons/react/24/outline';
+import { HIDE_ENTERPRISE_LOGIN } from '@shared/featureFlags';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 
@@ -586,7 +587,7 @@ const AssistantTurnBlock: React.FC<{
   hideRecoveryErrorMessages = false,
 }) => {
   const creditQuotaSnapshot = useSelector((state: RootState) => state.auth.creditQuotaSnapshot);
-  const hideCreditQuotaBanner = !creditQuotaSnapshot || creditQuotaSnapshot.creditsRemaining > 0;
+  const hideCreditQuotaBanner = HIDE_ENTERPRISE_LOGIN || !creditQuotaSnapshot || creditQuotaSnapshot.creditsRemaining > 0;
   const [artifactCardsExpanded, setArtifactCardsExpanded] = useState(false);
   const [processFilesExpanded, setProcessFilesExpanded] = useState(false);
   const [processExpanded, setProcessExpanded] = useState(false);
@@ -718,7 +719,7 @@ const AssistantTurnBlock: React.FC<{
   // The user message may be outside the loaded page of a long turn.
   const turnUsage = isStreamingTurn ? null : getDisplayableConversationTurnUsage(turn);
   const turnUsageMessageId = turn.userMessage?.id ?? turn.inheritedTurnUsage?.userMessageId;
-  const turnUsageSlot = showCopyButtons && turnUsage && turnUsageMessageId ? (
+  const turnUsageSlot = !HIDE_ENTERPRISE_LOGIN && showCopyButtons && turnUsage && turnUsageMessageId ? (
     <TurnUsageChip
       userMessageId={turnUsageMessageId}
       turnUsage={turnUsage}

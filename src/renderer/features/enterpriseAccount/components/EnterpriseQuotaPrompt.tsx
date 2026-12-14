@@ -3,6 +3,7 @@ import {
   CheckCircleIcon,
   ExclamationCircleIcon,
 } from '@heroicons/react/24/outline';
+import { HIDE_ENTERPRISE_LOGIN } from '@shared/featureFlags';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 
@@ -155,6 +156,9 @@ export const EnterpriseQuotaPrompt = ({
 
   if (!context || !quotaReason || !presentation) {
     return null;
+  }
+  if (HIDE_ENTERPRISE_LOGIN) {
+    return <p role="status" className="text-sm text-secondary">{i18nService.t('accountFeatureUnavailable')}</p>;
   }
 
   const isSuperAdmin = context.role === EnterpriseMemberRole.SuperAdmin;

@@ -1,4 +1,5 @@
 import { ExpertUiEvent } from '@shared/agent/presets';
+import { HIDE_ENTERPRISE_LOGIN } from '@shared/featureFlags';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 
@@ -33,6 +34,10 @@ export function useExpertLoginGate() {
   const requestLogin = useCallback((resume: () => void): boolean => {
     // Read at invocation time, including when an older callback resumes.
     if (!needsExpertLogin(store.getState())) return false;
+    if (HIDE_ENTERPRISE_LOGIN) {
+      window.dispatchEvent(new CustomEvent('app:showToast', { detail: i18nService.t('coworkModelSettingsRequired') }));
+      return true;
+    }
     window.dispatchEvent(new Event(ExpertUiEvent.Preparing));
     pending.current = resume;
     setShowPrompt(true);

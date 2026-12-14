@@ -1,3 +1,4 @@
+import { HIDE_ENTERPRISE_LOGIN } from '@shared/featureFlags';
 import { useEffect, useRef, useState } from 'react';
 
 import {
@@ -37,6 +38,7 @@ export default function SelectionLoginRequired({ source, tool, feature, contextI
   const reason = translationQuota ? CompanionAnalyticsReason.AnonymousTranslationDailyLimit : undefined;
 
   useEffect(() => {
+    if (HIDE_ENTERPRISE_LOGIN) return;
     const key = `${contextId}:${tool}:${reason ?? ''}`;
     if (journey.current?.key === key) return;
     journey.current = { key, id: crypto.randomUUID() };
@@ -71,6 +73,7 @@ export default function SelectionLoginRequired({ source, tool, feature, contextI
     }
   };
 
+  if (HIDE_ENTERPRISE_LOGIN) return <div className="sel-login">{t('accountFeatureUnavailable')}</div>;
   const title = translationQuota
     ? t('desktopToolsGuestTranslationExhausted').replace('{limit}', String(translationQuota.limitRequests))
     : t('desktopToolsLoginTitle').replace('{feature}', feature);

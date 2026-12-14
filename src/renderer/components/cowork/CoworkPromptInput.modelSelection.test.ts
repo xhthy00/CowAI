@@ -3,7 +3,7 @@ import { AgentSource } from '@shared/agent/constants';
 import { AuthSessionStatus } from '@shared/auth/constants';
 import { DSH_SESSION_ID_PREFIX } from '@shared/dshEngine/hostConstants';
 import { ModelPresetId } from '@shared/modelPresets/constants';
-import { ProviderName } from '@shared/providers';
+import { ModelThinkingLevel, ProviderName } from '@shared/providers';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
@@ -114,6 +114,29 @@ function setup(options: { session?: CoworkSession; models?: Model[]; loadStatus?
 }
 
 beforeEach(() => vi.clearAllMocks());
+
+describe('chat reasoning strength', () => {
+  const model = { ...custom, supportsThinking: true };
+  const session = { ...oldSession, modelPresetId: null, modelOverride: agent.model, thinkingLevel: ModelThinkingLevel.Medium };
+  const label = i18nService.t('modelReasoningLevel');
+
+  test('shows one combined trigger and only patches effort in an existing chat', async () => {
+    const { render } = setup({ models: [model], session });
+    const html = render();
+    expect(html).toContain(`aria-label="${i18nService.t('model')}: ${model.name}, ${label}: ${i18nService.t('modelThinkingLevelMedium')}"`);
+    expect(html).not.toContain(`<select aria-label="${label}"`);
+    await selectorProps.onChange!(model, {
+      group: ModelSelectorGroup.User, thinkingOnly: true, thinkingLevel: ModelThinkingLevel.High,
+    });
+    expect(coworkService.patchSession).toHaveBeenCalledWith(session.id, { thinkingLevel: ModelThinkingLevel.High });
+    expect(agentService.updateAgent).not.toHaveBeenCalled();
+  });
+
+  test('shows the control on new tasks and hides it for non-reasoning models', () => {
+    expect(setup({ models: [model] }).render({ sessionId: undefined })).toContain(`${label}: ${i18nService.t('modelPresetThinkingDefault')}`);
+    expect(setup({ models: [custom], session }).render()).not.toContain(`${label}: ${i18nService.t('modelPresetThinkingDefault')}`);
+  });
+});
 
 describe('model switching while work is pending', () => {
   test('keeps the home draft and blocks sending until the agent model is saved', () => {

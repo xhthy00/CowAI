@@ -11,6 +11,7 @@ import {
   AuthSubscriptionStatus,
 } from '@shared/auth/constants';
 import { EnterpriseAccountMode } from '@shared/enterpriseAccount/constants';
+import { HIDE_ENTERPRISE_LOGIN } from '@shared/featureFlags';
 import {
   type ModelThinkingConfig,
   parseLobsterAIRequestCapabilities,
@@ -1387,6 +1388,7 @@ class AuthService {
    * first-attempt/background-retry contract as loadServerModels.
    */
   private loadPublicPricingCatalogModels(): Promise<boolean> {
+    if (HIDE_ENTERPRISE_LOGIN) return Promise.resolve(false);
     const requestSnapshot = store.getState().auth;
     if (requestSnapshot.isLoggedIn || requestSnapshot.ownerAccountKey) {
       return Promise.resolve(false);

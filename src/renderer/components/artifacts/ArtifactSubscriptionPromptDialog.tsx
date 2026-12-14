@@ -1,3 +1,4 @@
+import { HIDE_ENTERPRISE_LOGIN } from '@shared/featureFlags';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { i18nService } from '@/services/i18n';
@@ -50,7 +51,7 @@ const ArtifactSubscriptionPromptDialog = ({
   const copyKeys = getArtifactSubscriptionPromptCopyKeys(feature, reason);
   const isEnterpriseUnavailable =
     reason === ArtifactSubscriptionBlockReason.EnterpriseUnavailable;
-  const isLoginRequired = reason === ArtifactSubscriptionBlockReason.LoginRequired;
+  const isLoginRequired = !HIDE_ENTERPRISE_LOGIN && reason === ArtifactSubscriptionBlockReason.LoginRequired;
   const resourcePolicy = feature === ArtifactSubscriptionFeature.Share
     ? trialPolicy?.file
     : trialPolicy?.site;
@@ -152,13 +153,13 @@ const ArtifactSubscriptionPromptDialog = ({
         {!isLoginRequired ? (
           <>
             <h2 id={titleId} className="pr-10 text-sm font-semibold text-foreground">
-              {i18nService.t(copyKeys.titleKey)}
+              {i18nService.t(HIDE_ENTERPRISE_LOGIN ? 'accountFeatureUnavailable' : copyKeys.titleKey)}
             </h2>
             <div
               id={descriptionId}
               className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-secondary"
             >
-              {i18nService.t(copyKeys.messageKey)}
+              {!HIDE_ENTERPRISE_LOGIN && i18nService.t(copyKeys.messageKey)}
             </div>
             <div className="mt-4 flex justify-end">
               <button
@@ -169,7 +170,7 @@ const ArtifactSubscriptionPromptDialog = ({
               >
                 {i18nService.t('cancel')}
               </button>
-              {!isEnterpriseUnavailable && (
+              {!HIDE_ENTERPRISE_LOGIN && !isEnterpriseUnavailable && (
                 <button
                   type="button"
                   onClick={() => {

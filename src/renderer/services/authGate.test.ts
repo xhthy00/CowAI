@@ -140,7 +140,7 @@ describe('resolveRendererAuthGateState', () => {
     });
   });
 
-  test('exempts enterprise packages that hide login', () => {
+  test.each([true, false, null])('skips welcome when login is hidden and consent is %s', (privacyAgreed) => {
     expect(resolveRendererAuthGateState({
       accessState: {
         policy: AuthAccessPolicy.LoginRequired,
@@ -153,7 +153,7 @@ describe('resolveRendererAuthGateState', () => {
       authHasUser: false,
       authSessionStatus: AuthSessionStatus.Unauthenticated,
       enterpriseLoginHidden: true,
-      privacyAgreed: true,
+      privacyAgreed,
       isNewUserOnboardingDismissed: false,
       isUpdateInteractionBlocked: false,
     })).toEqual({
